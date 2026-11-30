@@ -1,4 +1,5 @@
 import { Regex } from "../utils/Regex";
+import { SemanticVersion } from "./SemanticVersion";
 
 export enum OperatorTypes {
   // numeric
@@ -26,6 +27,14 @@ export enum OperatorTypes {
   // is one of/ not one of
   IsOneOf = "IsOneOf",
   NotOneOf = "NotOneOf",
+
+  // semantic version
+  SemVerIsOneOf = "SemVerIsOneOf",
+  SemVerNotOneOf = "SemVerNotOneOf",
+  SemVerLessThan = "SemVerLessThan",
+  SemVerLessEqualThan = "SemVerLessEqualThan",
+  SemVerBiggerThan = "SemVerBiggerThan",
+  SemVerBiggerEqualThan = "SemVerBiggerEqualThan",
 
   // is true/ is false
   IsTrue = "IsTrue",
@@ -126,6 +135,59 @@ export class Operator {
       }
     });
 
+  /*********************** semantic version *******************************/
+  public static readonly SemVerIsOneOf =
+    new Operator(OperatorTypes.SemVerIsOneOf, (user, rule) => Operator.matchSemanticVersion(OperatorTypes.SemVerIsOneOf, user, rule));
+  public static readonly SemVerNotOneOf =
+    new Operator(OperatorTypes.SemVerNotOneOf, (user, rule) => Operator.matchSemanticVersion(OperatorTypes.SemVerNotOneOf, user, rule));
+  public static readonly SemVerLessThan =
+    new Operator(OperatorTypes.SemVerLessThan, (user, rule) => Operator.matchSemanticVersion(OperatorTypes.SemVerLessThan, user, rule));
+  public static readonly SemVerLessEqualThan =
+    new Operator(OperatorTypes.SemVerLessEqualThan, (user, rule) => Operator.matchSemanticVersion(OperatorTypes.SemVerLessEqualThan, user, rule));
+  public static readonly SemVerBiggerThan =
+    new Operator(OperatorTypes.SemVerBiggerThan, (user, rule) => Operator.matchSemanticVersion(OperatorTypes.SemVerBiggerThan, user, rule));
+  public static readonly SemVerBiggerEqualThan =
+    new Operator(OperatorTypes.SemVerBiggerEqualThan, (user, rule) => Operator.matchSemanticVersion(OperatorTypes.SemVerBiggerEqualThan, user, rule));
+
+  /**
+   * Checks whether the user's version matches a SemVer rule condition.
+   *
+   * @param op The SemVer operator.
+   * @param userValue The version from the user's attribute.
+   * @param ruleValue A JSON array of version strings for IsOneOf/NotOneOf,
+   * or a single version for comparisons.
+   * @returns True when the condition matches; false for invalid versions,
+   * invalid or empty lists, or unsupported operators.
+   */
+  private static matchSemanticVersion(op: OperatorTypes, userValue: string, ruleValue: string): boolean {
+    const user = SemanticVersion.parse(userValue);
+    if (!user) return false;
+
+    if (op === OperatorTypes.SemVerIsOneOf || op === OperatorTypes.SemVerNotOneOf) {
+      // Invalid or empty lists never match, even for NotOneOf.
+      const versions = SemanticVersion.parseList(ruleValue);
+      if (!versions) return false;
+      // Compare versions rather than raw strings: "4", "4.0.0", and "4.0.0+build.1"
+      // are equal because missing components default to zero and build metadata is ignored.
+      const matches = versions.some(version => user.compareTo(version) === 0);
+      return op === OperatorTypes.SemVerIsOneOf ? matches : !matches;
+    }
+
+    // <, <=, >, and >= compare against a single version.
+    const rule = SemanticVersion.parse(ruleValue);
+    if (!rule) return false;
+    // compareTo handles numeric components and pre-release identifiers. A negative result
+    // means the user's version is smaller, zero means equal, and a positive result means greater.
+    const comparison = user.compareTo(rule);
+    switch (op) {
+      case OperatorTypes.SemVerLessThan: return comparison < 0;
+      case OperatorTypes.SemVerLessEqualThan: return comparison <= 0;
+      case OperatorTypes.SemVerBiggerThan: return comparison > 0;
+      case OperatorTypes.SemVerBiggerEqualThan: return comparison >= 0;
+      default: return false;
+    }
+  }
+
   /*********************** is true/ is false *******************************/
   public static readonly IsTrue: Operator =
     new Operator(OperatorTypes.IsTrue, (param1: string, _: string) => param1?.toUpperCase() === 'TRUE');
@@ -151,6 +213,11 @@ export class Operator {
 
     // is one of/ not one of
     Operator.IsOneOf, Operator.NotOneOf,
+
+    // semantic version
+    Operator.SemVerIsOneOf, Operator.SemVerNotOneOf,
+    Operator.SemVerLessThan, Operator.SemVerLessEqualThan,
+    Operator.SemVerBiggerThan, Operator.SemVerBiggerEqualThan,
 
     // is true/ is false
     Operator.IsTrue, Operator.IsFalse
